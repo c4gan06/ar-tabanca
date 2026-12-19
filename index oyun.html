@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>AR Tabanca - Adım 1</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: system-ui, -apple-system, sans-serif; color: #fff; touch-action: none; }
+
+  #video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #overlay { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+  /* Nişangah */
+  #crosshair { position: fixed; left: 50%; top: 50%; width: 46px; height: 46px; transform: translate(-50%, -50%); pointer-events: none; }
+  #crosshair span { position: absolute; background: #fff; box-shadow: 0 0 3px #000; transition: background .08s; }
+  #crosshair .u { left: 50%; top: 0;    width: 3px; height: 15px; transform: translateX(-50%); }
+  #crosshair .d { left: 50%; bottom: 0; width: 3px; height: 15px; transform: translateX(-50%); }
+  #crosshair .l { top: 50%; left: 0;    height: 3px; width: 15px; transform: translateY(-50%); }
+  #crosshair .r { top: 50%; right: 0;   height: 3px; width: 15px; transform: translateY(-50%); }
+  #crosshair .c { left: 50%; top: 50%; width: 5px; height: 5px; border-radius: 50%; transform: translate(-50%, -50%); }
+  #crosshair.hedefte span { background: #ff3b3b; }
+
+  #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .12s; }
+
+  /* HUD */
+  #ammo { position: fixed; left: 20px; bottom: 24px; font-size: 38px; font-weight: 800; text-shadow: 0 2px 6px #000; }
+  #ammo small { font-size: 20px; opacity: .7; }
+  #reloadText { position: fixed; left: 50%; top: calc(50% + 50px); transform: translateX(-50%); font-weight: 700; font-size: 18px; text-shadow: 0 2px 6px #000; display: none; }
+  #durum { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); background: rgba(0,0,0,.5); padding: 6px 14px; border-radius: 20px; font-size: 14px; white-space: nowrap; }
+
+  .btn { position: fixed; border: none; border-radius: 50%; color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; touch-action: manipulation; }
+  #fireBtn { right: 22px; bottom: 26px; width: 96px; height: 96px; background: rgba(255,59,59,.85); font-size: 18px; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+  #fireBtn:active { transform: scale(.93); }
+  #reloadBtn { right: 40px; bottom: 140px; width: 60px; height: 60px; background: rgba(0,0,0,.55); font-size: 14px; border: 2px solid #fff; }
+  #debugBtn { right: 12px; top: 12px; width: 44px; height: 44px; background: rgba(0,0,0,.5); font-size: 12px; border: 1px solid #fff8; }
+
+  /* Ekranlar */
+  .ekran { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: rgba(0,0,0,.85); text-align: center; padding: 24px; }
+  .ekran h1 { font-size: 34px; }
+  .ekran p { opacity: .8; max-width: 340px; line-height: 1.4; }
+  .ekran button { border: none; background: #ff3b3b; color: #fff; font-size: 22px; font-weight: 800; padding: 16px 44px; border-radius: 14px; }
+  #olumEkrani { display: none; }
+</style>
+</head>
+<body>
+
+<video id="video" playsinline muted></video>
+<canvas id="overlay"></canvas>
+<div id="flash"></div>
+
+<div id="crosshair"><span class="u"></span><span class="d"></span><span class="l"></span><span class="r"></span><span class="c"></span></div>
+
+<div id="durum">Hazırlanıyor...</div>
+<div id="ammo">8<small> / 8</small></div>
+<div id="reloadText">ŞARJÖR DEĞİŞİYOR...</div>
+
+<button class="btn" id="fireBtn">ATEŞ</button>
+<button class="btn" id="reloadBtn">R</button>
+<button class="btn" id="debugBtn">DBG</button>
+
+<div class="ekran" id="baslangicEkrani">
+  <h1>🔫 AR Tabanca</h1>
+  <p>Telefonu karşındakine tut. Kafa 60, gövde 20, bacak 15 hasar. Şarjörde 8 mermi var.</p>
+  <button id="baslaBtn">BAŞLAT</button>
+  <p id="hataYazisi" style="color:#ff8080"></p>
+</div>
+
+<div class="ekran" id="olumEkrani">
+  <h1>💀 ÖLDÜ!</h1>
+  <p id="olumDetay"></p>
+  <button id="tekrarBtn">TEKRAR</button>
+</div>
+
+<script type="module">
+import { PoseLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+// ================== OYUN AYARLARI ==================
+const AYAR = {
+  maxCan: 100,
+  hasar: { kafa: 60, govde: 20, bacak: 15 },
+  sarjor: 8,
+  sarjorSuresi: 2000,   // ms
+  atisAraligi: 250,     // iki atış arası en az bekleme (ms)
+  gorunurlukEsigi: 0.5, // bu değerin altındaki vücut noktalarını sayma
+};
+
+// ================== DEĞİŞKENLER ==================
+const video = document.getElementById("video");
+const canvas = document.getElementById("overlay");
+const ctx = canvas.getContext("2d");
+const $ = (id) => document.getElementById(id);
+
+let landmarker = null;
+let poz = null;              // kameradaki kişinin vücut noktaları
+let sonPozZamani = 0;
+let sonVideoZamani = -1;
+
+let can = AYAR.maxCan;
+let mermi = AYAR.sarjor;
+let sarjorDegisiyor = false;
+let sonAtis = 0;
+let debug = false;
+let oyunBitti = false;
+let hasarYazilari = [];      // ekranda uçuşan hasar sayıları
+
+// ================== BAŞLATMA ==================
+$("baslaBtn").onclick = async () => {
+  $("baslaBtn").disabled = true;
+  try {
+    sesHazirla();
+    durum("Kamera açılıyor...");
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    });
+    video.srcObject = stream;
+    await video.play();
+
+    durum("Yapay zeka modeli yükleniyor...");
+    const vision = await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+    );
+    const secenekler = (delegate) => ({
+      baseOptions: {
+        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+        delegate,
+      },
+      runningMode: "VIDEO",
+      numPoses: 1,
+    });
+    try {
+      landmarker = await PoseLandmarker.createFromOptions(vision, secenekler("GPU"));
+    } catch {
+      landmarker = await PoseLandmarker.createFromOptions(vision, secenekler("CPU"));
+    }
+
+    $("baslangicEkrani").style.display = "none";
+    durum("Hedef aranıyor...");
+    requestAnimationFrame(dongu);
+  } catch (e) {
+    console.error(e);
+    $("hataYazisi").textContent = "Hata: " + e.message + " (Kamera izni verdin mi? Sayfa https mi?)";
+    $("baslaBtn").disabled = false;
+  }
+};
+
+// ================== KOORDİNAT ÇEVİRME ==================
+// Model 0-1 arası değer veriyor, biz ekran pikseline çeviriyoruz (video object-fit: cover)
+function ekranaCevir(nokta) {
+  const W = window.innerWidth, H = window.innerHeight;
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const olcek = Math.max(W / vw, H / vh);
+  const ox = (W - vw * olcek) / 2;
+  const oy = (H - vh * olcek) / 2;
+  return { x: nokta.x * vw * olcek + ox, y: nokta.y * vh * olcek + oy };
+}
+
+const mesafe = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// ================== VURUŞ BÖLGELERİ ==================
+// MediaPipe noktaları: 0 burun, 7-8 kulaklar, 11-12 omuzlar, 13-14 dirsekler, 15-16 bilekler,
+// 23-24 kalçalar, 25-26 dizler, 27-28 ayak bilekleri
+function bolgeleriHesapla(lm) {
+  const gor = (i) => (lm[i].visibility ?? 1) >= AYAR.gorunurlukEsigi;
+  const P = (i) => ekranaCevir(lm[i]);
+
+  const omuzL = P(11), omuzR = P(12);
+  const omuz = Math.max(mesafe(omuzL, omuzR), 30);
+
+  // Kafa: kulakların ortası (yoksa burun), daire
+  let kafaMerkez = gor(7) && gor(8)
+    ? { x: (P(7).x + P(8).x) / 2, y: (P(7).y + P(8).y) / 2 }
+    : P(0);
+  const kafaR = Math.max(gor(7) && gor(8) ? mesafe(P(7), P(8)) * 0.8 : 0, omuz * 0.3, 15);
+  kafaMerkez = { x: kafaMerkez.x, y: kafaMerkez.y - kafaR * 0.15 };
+
+  // Gövde: omuzlar + kalçalar dörtgeni (kalça görünmüyorsa aşağı doğru tahmin)
+  let kalcaL = P(23), kalcaR = P(24);
+  if (!gor(23) || !gor(24)) {
+    kalcaL = { x: omuzL.x, y: omuzL.y + omuz * 1.4 };
+    kalcaR = { x: omuzR.x, y: omuzR.y + omuz * 1.4 };
+  }
+  let govde = [omuzL, omuzR, kalcaR, kalcaL];
+  const cx = govde.reduce((s, p) => s + p.x, 0) / 4;
+  const cy = govde.reduce((s, p) => s + p.y, 0) / 4;
+  govde = govde.map((p) => ({ x: cx + (p.x - cx) * 1.15, y: cy + (p.y - cy) * 1.1 }));
+
+  // Kollar (gövde hasarı sayılır)
+  const kollar = [];
+  [[11, 13], [13, 15], [12, 14], [14, 16]].forEach(([a, b]) => { if (gor(a) && gor(b)) kollar.push([P(a), P(b)]); });
+
+  // Bacaklar
+  const bacaklar = [];
+  if (gor(23) && gor(24)) {
+    [[23, 25], [25, 27], [24, 26], [26, 28]].forEach(([a, b]) => { if (gor(a) && gor(b)) bacaklar.push([P(a), P(b)]); });
+  }
+
+  return { kafa: { ...kafaMerkez, r: kafaR }, govde, kollar, bacaklar, kolR: omuz * 0.13, bacakR: omuz * 0.2, omuz };
+}
+
+function noktaCokgenIcinde(p, poly) {
+  let ic = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) ic = !ic;
+  }
+  return ic;
+}
+
+function dogruyaMesafe(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+// Nişangah hangi bölgede? Öncelik: kafa > gövde > bacak
+function vurusKontrol(p, b) {
+  if (mesafe(p, b.kafa) <= b.kafa.r) return "kafa";
+  if (noktaCokgenIcinde(p, b.govde)) return "govde";
+  if (b.kollar.some(([x, y]) => dogruyaMesafe(p, x, y) <= b.kolR)) return "govde";
+  if (b.bacaklar.some(([x, y]) => dogruyaMesafe(p, x, y) <= b.bacakR)) return "bacak";
+  return null;
+}
+
+// ================== ATEŞ / ŞARJÖR ==================
+function atesEt() {
+  if (oyunBitti || sarjorDegisiyor || !landmarker) return;
+  const simdi = performance.now();
+  if (simdi - sonAtis < AYAR.atisAraligi) return;
+  if (mermi <= 0) { sarjorDegistir(); return; }
+
+  sonAtis = simdi;
+  mermi--;
+  mermiGuncelle();
+  atesSesi();
+  if (navigator.vibrate) navigator.vibrate(40);
+  $("flash").style.opacity = 0.25;
+  setTimeout(() => ($("flash").style.opacity = 0), 60);
+
+  if (poz) {
+    const merkez = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    const bolge = vurusKontrol(merkez, bolgeleriHesapla(poz));
+    if (bolge) hasarVer(bolge, merkez);
+  }
+
+  if (mermi === 0) setTimeout(sarjorDegistir, 300);
+}
+
+function hasarVer(bolge, nokta) {
+  const hasar = AYAR.hasar[bolge];
+  can = Math.max(0, can - hasar);
+  hasarYazilari.push({
+    x: nokta.x + (Math.random() * 40 - 20), y: nokta.y - 30,
+    metin: (bolge === "kafa" ? "KAFA! " : "") + "-" + hasar,
+    renk: bolge === "kafa" ? "#ffd400" : "#ffffff",
+    zaman: performance.now(),
+  });
+  vurusSesi(bolge === "kafa");
+  if (can <= 0) olum(bolge);
+}
+
+function sarjorDegistir() {
+  if (sarjorDegisiyor || mermi === AYAR.sarjor || oyunBitti) return;
+  sarjorDegisiyor = true;
+  $("reloadText").style.display = "block";
+  sarjorSesi();
+  setTimeout(() => {
+    mermi = AYAR.sarjor;
+    sarjorDegisiyor = false;
+    $("reloadText").style.display = "none";
+    mermiGuncelle();
+    sarjorSesi();
+  }, AYAR.sarjorSuresi);
+}
+
+function mermiGuncelle() {
+  $("ammo").innerHTML = `${mermi}<small> / ${AYAR.sarjor}</small>`;
+  $("ammo").style.color = mermi <= 2 ? "#ff5b5b" : "#fff";
+}
+
+function olum(bolge) {
+  oyunBitti = true;
+  $("olumDetay").textContent = bolge === "kafa" ? "Kafadan indirdin 🎯" : "Rakip yere serildi.";
+  $("olumEkrani").style.display = "flex";
+}
+
+$("tekrarBtn").onclick = () => {
+  can = AYAR.maxCan; mermi = AYAR.sarjor; oyunBitti = false; sarjorDegisiyor = false;
+  hasarYazilari = []; mermiGuncelle();
+  $("reloadText").style.display = "none";
+  $("olumEkrani").style.display = "none";
+};
+
+$("fireBtn").addEventListener("pointerdown", (e) => { e.preventDefault(); atesEt(); });
+$("reloadBtn").addEventListener("pointerdown", (e) => { e.preventDefault(); sarjorDegistir(); });
+$("debugBtn").addEventListener("pointerdown", (e) => { e.preventDefault(); debug = !debug; });
+// Bilgisayarda test için: Boşluk = ateş, R = şarjör, D = debug
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space") atesEt();
+  if (e.key === "r" || e.key === "R") sarjorDegistir();
+  if (e.key === "d" || e.key === "D") debug = !debug;
+});
+
+// ================== SESLER (dosya gerekmez) ==================
+let ses = null;
+function sesHazirla() { try { ses = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
+
+function gurultu(sure, frekans, ses_seviyesi) {
+  if (!ses) return;
+  const n = Math.floor(ses.sampleRate * sure);
+  const buf = ses.createBuffer(1, n, ses.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+  const src = ses.createBufferSource(); src.buffer = buf;
+  const filtre = ses.createBiquadFilter(); filtre.type = "lowpass"; filtre.frequency.value = frekans;
+  const g = ses.createGain(); g.gain.value = ses_seviyesi;
+  src.connect(filtre).connect(g).connect(ses.destination);
+  src.start();
+}
+function bip(frekans, sure, seviye) {
+  if (!ses) return;
+  const o = ses.createOscillator(), g = ses.createGain();
+  o.frequency.value = frekans; o.type = "square";
+  g.gain.setValueAtTime(seviye, ses.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ses.currentTime + sure);
+  o.connect(g).connect(ses.destination); o.start(); o.stop(ses.currentTime + sure);
+}
+const atesSesi = () => gurultu(0.15, 2500, 0.9);
+const sarjorSesi = () => gurultu(0.05, 6000, 0.4);
+const vurusSesi = (kafa) => bip(kafa ? 1400 : 900, 0.08, 0.15);
+
+// ================== ÇİZİM DÖNGÜSÜ ==================
+function canvasBoyutla() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.round(window.innerWidth * dpr), h = Math.round(window.innerHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w; canvas.height = h;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+}
+
+function dongu() {
+  canvasBoyutla();
+  const simdi = performance.now();
+
+  // Her yeni video karesinde modeli çalıştır
+  if (video.readyState >= 2 && video.currentTime !== sonVideoZamani) {
+    sonVideoZamani = video.currentTime;
+    const sonuc = landmarker.detectForVideo(video, simdi);
+    if (sonuc.landmarks && sonuc.landmarks.length) {
+      poz = sonuc.landmarks[0];
+      sonPozZamani = simdi;
+    }
+  }
+  if (simdi - sonPozZamani > 400) poz = null; // kişi kadrajdan çıktı
+
+  ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+  let hedefte = false;
+  if (poz) {
+    const b = bolgeleriHesapla(poz);
+    const merkez = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    const bolge = vurusKontrol(merkez, b);
+    hedefte = !!bolge;
+    if (debug) bolgeleriCiz(b);
+    canBariCiz(b);
+    durum(bolge ? "Nişan: " + bolge.toUpperCase() : "Hedef görüldü");
+  } else if (landmarker) {
+    durum("Hedef aranıyor...");
+  }
+  $("crosshair").classList.toggle("hedefte", hedefte);
+
+  hasarYazilariCiz(simdi);
+  requestAnimationFrame(dongu);
+}
+
+function canBariCiz(b) {
+  const gen = Math.max(b.omuz * 1.1, 100);
+  const yuk = 14;
+  const x = b.kafa.x - gen / 2;
+  const y = b.kafa.y - b.kafa.r - 32;
+  const oran = can / AYAR.maxCan;
+
+  ctx.fillStyle = "rgba(0,0,0,.6)";
+  ctx.beginPath(); ctx.roundRect(x - 3, y - 3, gen + 6, yuk + 6, 6); ctx.fill();
+  ctx.fillStyle = oran > 0.5 ? "#3ddc5a" : oran > 0.25 ? "#ffc400" : "#ff3b3b";
+  ctx.beginPath(); ctx.roundRect(x, y, gen * oran, yuk, 4); ctx.fill();
+
+  ctx.font = "bold 13px system-ui";
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#fff";
+  ctx.strokeStyle = "#000"; ctx.lineWidth = 3;
+  ctx.strokeText(can + " / " + AYAR.maxCan, b.kafa.x, y - 6);
+  ctx.fillText(can + " / " + AYAR.maxCan, b.kafa.x, y - 6);
+}
+
+function bolgeleriCiz(b) {
+  ctx.lineWidth = 2;
+  // kafa
+  ctx.strokeStyle = "#ffd400"; ctx.fillStyle = "rgba(255,212,0,.15)";
+  ctx.beginPath(); ctx.arc(b.kafa.x, b.kafa.y, b.kafa.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // gövde
+  ctx.strokeStyle = "#ff3b3b"; ctx.fillStyle = "rgba(255,59,59,.15)";
+  ctx.beginPath(); b.govde.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // kollar ve bacaklar
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "rgba(255,59,59,.4)"; ctx.lineWidth = b.kolR * 2;
+  b.kollar.forEach(([a, c]) => { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke(); });
+  ctx.strokeStyle = "rgba(60,140,255,.4)"; ctx.lineWidth = b.bacakR * 2;
+  b.bacaklar.forEach(([a, c]) => { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke(); });
+}
+
+function hasarYazilariCiz(simdi) {
+  hasarYazilari = hasarYazilari.filter((h) => simdi - h.zaman < 900);
+  ctx.textAlign = "center";
+  hasarYazilari.forEach((h) => {
+    const t = (simdi - h.zaman) / 900;
+    ctx.globalAlpha = 1 - t;
+    ctx.font = "900 26px system-ui";
+    ctx.lineWidth = 4; ctx.strokeStyle = "#000";
+    ctx.strokeText(h.metin, h.x, h.y - t * 60);
+    ctx.fillStyle = h.renk;
+    ctx.fillText(h.metin, h.x, h.y - t * 60);
+  });
+  ctx.globalAlpha = 1;
+}
+
+let sonDurum = "";
+function durum(metin) { if (metin !== sonDurum) { $("durum").textContent = metin; sonDurum = metin; } }
+</script>
+</body>
+</html>
