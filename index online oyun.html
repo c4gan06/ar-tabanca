@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>AR Tabanca - Adım 1</title>
+<title>AR Tabanca</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: system-ui, -apple-system, sans-serif; color: #fff; touch-action: none; }
@@ -22,12 +22,20 @@
   #crosshair.hedefte span { background: #ff3b3b; }
 
   #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .12s; }
+  #kanEfekti { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s;
+    background: radial-gradient(ellipse at center, transparent 45%, rgba(220,0,0,.75) 100%); }
+  #vurulduYazi { position: fixed; left: 50%; top: 28%; transform: translateX(-50%); font-size: 26px; font-weight: 900; color: #ff4040; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity .3s; white-space: nowrap; pointer-events: none; }
 
   /* HUD */
   #ammo { position: fixed; left: 20px; bottom: 24px; font-size: 38px; font-weight: 800; text-shadow: 0 2px 6px #000; }
   #ammo small { font-size: 20px; opacity: .7; }
   #reloadText { position: fixed; left: 50%; top: calc(50% + 50px); transform: translateX(-50%); font-weight: 700; font-size: 18px; text-shadow: 0 2px 6px #000; display: none; }
   #durum { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); background: rgba(0,0,0,.5); padding: 6px 14px; border-radius: 20px; font-size: 14px; white-space: nowrap; }
+
+  #benimCan { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); width: 42vw; max-width: 260px; }
+  #benimCan .etiket { font-size: 13px; font-weight: 700; margin-bottom: 4px; text-shadow: 0 1px 4px #000; display: flex; justify-content: space-between; }
+  #benimCan .bar { height: 14px; background: rgba(0,0,0,.6); border-radius: 7px; padding: 2px; }
+  #benimCan .dolu { height: 100%; width: 100%; background: #3ddc5a; border-radius: 5px; transition: width .2s, background .2s; }
 
   .btn { position: fixed; border: none; border-radius: 50%; color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; touch-action: manipulation; }
   #fireBtn { right: 22px; bottom: 26px; width: 96px; height: 96px; background: rgba(255,59,59,.85); font-size: 18px; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
@@ -36,11 +44,19 @@
   #debugBtn { right: 12px; top: 12px; width: 44px; height: 44px; background: rgba(0,0,0,.5); font-size: 12px; border: 1px solid #fff8; }
 
   /* Ekranlar */
-  .ekran { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: rgba(0,0,0,.85); text-align: center; padding: 24px; }
+  .ekran { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: rgba(0,0,0,.88); text-align: center; padding: 24px; }
+  .ekran.acik { display: flex; }
   .ekran h1 { font-size: 34px; }
-  .ekran p { opacity: .8; max-width: 340px; line-height: 1.4; }
-  .ekran button { border: none; background: #ff3b3b; color: #fff; font-size: 22px; font-weight: 800; padding: 16px 44px; border-radius: 14px; }
-  #olumEkrani { display: none; }
+  .ekran p { opacity: .85; max-width: 340px; line-height: 1.4; }
+  .ekran button { border: none; background: #ff3b3b; color: #fff; font-size: 20px; font-weight: 800; padding: 15px 0; width: 260px; border-radius: 14px; }
+  .ekran button:disabled { opacity: .5; }
+  .ekran button.ikincil { background: transparent; border: 2px solid #fff6; font-size: 16px; padding: 11px 0; }
+  .katilSatiri { display: flex; gap: 8px; width: 260px; }
+  .katilSatiri input { flex: 1; min-width: 0; font-size: 24px; font-weight: 800; text-align: center; letter-spacing: 6px; border-radius: 14px; border: 2px solid #fff6; background: #111; color: #fff; padding: 10px; user-select: text; -webkit-user-select: text; }
+  .katilSatiri button { width: 110px; background: #2f7dff; }
+  .oda-kodu { font-size: 64px; font-weight: 900; letter-spacing: 10px; color: #ffd400; }
+  .hata { color: #ff8080; min-height: 20px; }
+  .ayrac { opacity: .5; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -48,32 +64,71 @@
 <video id="video" playsinline muted></video>
 <canvas id="overlay"></canvas>
 <div id="flash"></div>
+<div id="kanEfekti"></div>
+<div id="vurulduYazi"></div>
 
 <div id="crosshair"><span class="u"></span><span class="d"></span><span class="l"></span><span class="r"></span><span class="c"></span></div>
 
 <div id="durum">Hazırlanıyor...</div>
 <div id="ammo">8<small> / 8</small></div>
 <div id="reloadText">ŞARJÖR DEĞİŞİYOR...</div>
+<div id="benimCan">
+  <div class="etiket"><span>SEN</span><span id="benimCanYazi">100</span></div>
+  <div class="bar"><div class="dolu" id="benimCanDolu"></div></div>
+</div>
 
 <button class="btn" id="fireBtn">ATEŞ</button>
 <button class="btn" id="reloadBtn">R</button>
 <button class="btn" id="debugBtn">DBG</button>
 
-<div class="ekran" id="baslangicEkrani">
+<!-- MENÜ -->
+<div class="ekran acik" id="menuEkrani">
   <h1>🔫 AR Tabanca</h1>
-  <p>Telefonu karşındakine tut. Kafa 60, gövde 20, bacak 15 hasar. Şarjörde 8 mermi var.</p>
-  <button id="baslaBtn">BAŞLAT</button>
-  <p id="hataYazisi" style="color:#ff8080"></p>
+  <p>Kafa 60, gövde 20, bacak 15 hasar. Şarjörde 8 mermi.</p>
+  <button id="kurBtn">ODA KUR</button>
+  <div class="ayrac">ya da</div>
+  <div class="katilSatiri">
+    <input id="kodInput" inputmode="numeric" maxlength="4" placeholder="0000">
+    <button id="katilBtn">KATIL</button>
+  </div>
+  <button id="testBtn" class="ikincil">Tek kişi test</button>
+  <p class="hata" id="hataYazisi"></p>
 </div>
 
-<div class="ekran" id="olumEkrani">
-  <h1>💀 ÖLDÜ!</h1>
-  <p id="olumDetay"></p>
-  <button id="tekrarBtn">TEKRAR</button>
+<!-- BEKLEME -->
+<div class="ekran" id="beklemeEkrani">
+  <p>Oda kodu</p>
+  <div class="oda-kodu" id="odaKoduYazi">----</div>
+  <p>Bu kodu rakibine söyle. Rakip bekleniyor...</p>
+  <button class="ikincil" onclick="location.reload()">İptal</button>
+</div>
+
+<!-- MAÇ SONU -->
+<div class="ekran" id="bittiEkrani">
+  <h1 id="bittiBaslik"></h1>
+  <p id="bittiDetay"></p>
+  <button id="rovansBtn">RÖVANŞ</button>
+  <button class="ikincil" onclick="location.reload()">Menü</button>
 </div>
 
 <script type="module">
 import { PoseLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, set, get, update, onValue, runTransaction, onDisconnect, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+// ================== FIREBASE AYARLARI ==================
+// Firebase konsolundaki firebaseConfig bloğu. Kendi kopyaladığını buraya yapıştırabilirsin.
+const firebaseConfig = {
+  apiKey: "AIzaSyBl5BEzJimAaMYjpWv84tnD3mHkjVeVjXo",
+  authDomain: "ar-tabanca.firebaseapp.com",
+  databaseURL: "https://ar-tabanca-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "ar-tabanca",
+  storageBucket: "ar-tabanca.firebasestorage.app",
+  messagingSenderId: "364655851367",
+  appId: "1:364655851367:web:b9877d8febf3c49038e1c2",
+};
+const db = getDatabase(initializeApp(firebaseConfig));
 
 // ================== OYUN AYARLARI ==================
 const AYAR = {
@@ -92,61 +147,208 @@ const ctx = canvas.getContext("2d");
 const $ = (id) => document.getElementById(id);
 
 let landmarker = null;
-let poz = null;              // kameradaki kişinin vücut noktaları
+let poz = null;
 let sonPozZamani = 0;
 let sonVideoZamani = -1;
 
-let can = AYAR.maxCan;
+let mod = null;            // "online" | "test"
+let odaKodu = null;
+let benim = null, rakip = null;   // "p1" / "p2"
+let oyunAktif = false;
+
+let benimCan = AYAR.maxCan;
+let rakipCan = AYAR.maxCan;
+let oncekiBenimCan = AYAR.maxCan;
+
 let mermi = AYAR.sarjor;
 let sarjorDegisiyor = false;
 let sonAtis = 0;
 let debug = false;
-let oyunBitti = false;
-let hasarYazilari = [];      // ekranda uçuşan hasar sayıları
+let hasarYazilari = [];
 
-// ================== BAŞLATMA ==================
-$("baslaBtn").onclick = async () => {
-  $("baslaBtn").disabled = true;
+function ekranGoster(id) {
+  document.querySelectorAll(".ekran").forEach((e) => e.classList.toggle("acik", e.id === id));
+}
+function hata(metin) { $("hataYazisi").textContent = metin; }
+
+// ================== KAMERA + MODEL ==================
+async function hazirla() {
+  if (landmarker) return;
+  sesHazirla();
+  hata("Kamera açılıyor...");
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+    audio: false,
+  });
+  video.srcObject = stream;
+  await video.play();
+
+  hata("Yapay zeka modeli yükleniyor...");
+  const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const secenekler = (delegate) => ({
+    baseOptions: {
+      modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+      delegate,
+    },
+    runningMode: "VIDEO",
+    numPoses: 1,
+  });
+  try { landmarker = await PoseLandmarker.createFromOptions(vision, secenekler("GPU")); }
+  catch { landmarker = await PoseLandmarker.createFromOptions(vision, secenekler("CPU")); }
+  hata("");
+  requestAnimationFrame(dongu);
+}
+
+function butonlariKilitle(kilit) {
+  ["kurBtn", "katilBtn", "testBtn"].forEach((id) => ($(id).disabled = kilit));
+}
+
+// ================== MENÜ BUTONLARI ==================
+$("kurBtn").onclick = async () => {
+  butonlariKilitle(true);
   try {
-    sesHazirla();
-    durum("Kamera açılıyor...");
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false,
-    });
-    video.srcObject = stream;
-    await video.play();
+    await hazirla();
+    hata("Oda kuruluyor...");
+    let kod, denemeler = 0;
+    do {
+      kod = String(Math.floor(1000 + Math.random() * 9000));
+      denemeler++;
+    } while ((await get(ref(db, `rooms/${kod}`))).exists() && denemeler < 10);
 
-    durum("Yapay zeka modeli yükleniyor...");
-    const vision = await FilesetResolver.forVisionTasks(
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-    );
-    const secenekler = (delegate) => ({
-      baseOptions: {
-        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
-        delegate,
-      },
-      runningMode: "VIDEO",
-      numPoses: 1,
+    await set(ref(db, `rooms/${kod}`), {
+      durum: "bekliyor",
+      olusturma: serverTimestamp(),
+      oyuncular: { p1: { can: AYAR.maxCan, bagli: true } },
     });
-    try {
-      landmarker = await PoseLandmarker.createFromOptions(vision, secenekler("GPU"));
-    } catch {
-      landmarker = await PoseLandmarker.createFromOptions(vision, secenekler("CPU"));
-    }
-
-    $("baslangicEkrani").style.display = "none";
-    durum("Hedef aranıyor...");
-    requestAnimationFrame(dongu);
+    odayaBaglan(kod, "p1");
+    $("odaKoduYazi").textContent = kod;
+    ekranGoster("beklemeEkrani");
   } catch (e) {
     console.error(e);
-    $("hataYazisi").textContent = "Hata: " + e.message + " (Kamera izni verdin mi? Sayfa https mi?)";
-    $("baslaBtn").disabled = false;
+    hata("Hata: " + e.message);
+    butonlariKilitle(false);
   }
 };
 
+$("katilBtn").onclick = async () => {
+  const kod = $("kodInput").value.trim();
+  if (!/^\d{4}$/.test(kod)) { hata("4 haneli oda kodunu gir."); return; }
+  butonlariKilitle(true);
+  try {
+    await hazirla();
+    hata("Odaya bağlanılıyor...");
+    const snap = await get(ref(db, `rooms/${kod}`));
+    if (!snap.exists()) throw new Error("Oda bulunamadı.");
+    const oda = snap.val();
+    if (oda.oyuncular?.p2?.bagli) throw new Error("Oda dolu.");
+
+    await update(ref(db, `rooms/${kod}`), {
+      "oyuncular/p2": { can: AYAR.maxCan, bagli: true },
+      durum: "oyunda",
+    });
+    odayaBaglan(kod, "p2");
+  } catch (e) {
+    console.error(e);
+    hata(e.message);
+    butonlariKilitle(false);
+  }
+};
+
+$("testBtn").onclick = async () => {
+  butonlariKilitle(true);
+  try {
+    await hazirla();
+    mod = "test";
+    oyunAktif = true;
+    ekranGoster(null);
+  } catch (e) {
+    hata("Hata: " + e.message + " (Kamera izni verdin mi? Sayfa https mi?)");
+    butonlariKilitle(false);
+  }
+};
+
+$("rovansBtn").onclick = async () => {
+  if (mod === "test") {
+    rakipCan = benimCan = AYAR.maxCan;
+    mermiSifirla();
+    oyunAktif = true;
+    ekranGoster(null);
+    return;
+  }
+  await update(ref(db, `rooms/${odaKodu}`), {
+    "oyuncular/p1/can": AYAR.maxCan, "oyuncular/p1/sonVurus": null,
+    "oyuncular/p2/can": AYAR.maxCan, "oyuncular/p2/sonVurus": null,
+    kazanan: null,
+    durum: "oyunda",
+  });
+};
+
+// ================== ONLINE ==================
+function odayaBaglan(kod, rol) {
+  mod = "online";
+  odaKodu = kod;
+  benim = rol;
+  rakip = rol === "p1" ? "p2" : "p1";
+
+  // Sayfa kapanırsa ya da internet koparsa "bagli: false" olsun
+  onDisconnect(ref(db, `rooms/${kod}/oyuncular/${benim}/bagli`)).set(false);
+
+  onValue(ref(db, `rooms/${kod}`), (snap) => {
+    const oda = snap.val();
+    if (!oda) return;
+    const ben = oda.oyuncular?.[benim];
+    const o = oda.oyuncular?.[rakip];
+
+    // Benim canım
+    if (ben) {
+      benimCan = ben.can;
+      if (benimCan < oncekiBenimCan) vuruldum(ben.sonVurus, oncekiBenimCan - benimCan);
+      if (benimCan > oncekiBenimCan) mermiSifirla(); // rövanş başladı
+      oncekiBenimCan = benimCan;
+    }
+    // Rakibin canı
+    rakipCan = o ? o.can : AYAR.maxCan;
+
+    if (oda.kazanan) {
+      oyunAktif = false;
+      $("bittiBaslik").textContent = oda.kazanan === benim ? "🏆 KAZANDIN!" : "💀 KAYBETTİN";
+      $("bittiDetay").textContent = oda.kazanan === benim ? "Rakibi indirdin." : "Bu sefer o kazandı. Rövanş?";
+      $("rovansBtn").style.display = "";
+      ekranGoster("bittiEkrani");
+      return;
+    }
+
+    if (oda.durum === "oyunda" && o && o.bagli === false) {
+      oyunAktif = false;
+      $("bittiBaslik").textContent = "📴 Rakip çıktı";
+      $("bittiDetay").textContent = "Rakibin bağlantısı koptu.";
+      $("rovansBtn").style.display = "none";
+      ekranGoster("bittiEkrani");
+      return;
+    }
+
+    if (oda.durum === "bekliyor") {
+      oyunAktif = false;
+      ekranGoster("beklemeEkrani");
+    } else if (oda.durum === "oyunda") {
+      if (!oyunAktif) mermiSifirla();
+      oyunAktif = true;
+      ekranGoster(null);
+    }
+  });
+}
+
+function vuruldum(sonVurus, hasar) {
+  if (navigator.vibrate) navigator.vibrate([90, 40, 90]);
+  $("kanEfekti").style.opacity = 1;
+  const kafa = sonVurus?.bolge === "kafa";
+  $("vurulduYazi").textContent = (kafa ? "KAFADAN VURULDUN! " : "VURULDUN ") + "-" + hasar;
+  $("vurulduYazi").style.opacity = 1;
+  setTimeout(() => { $("kanEfekti").style.opacity = 0; $("vurulduYazi").style.opacity = 0; }, 450);
+  bip(220, 0.18, 0.2);
+}
+
 // ================== KOORDİNAT ÇEVİRME ==================
-// Model 0-1 arası değer veriyor, biz ekran pikseline çeviriyoruz (video object-fit: cover)
 function ekranaCevir(nokta) {
   const W = window.innerWidth, H = window.innerHeight;
   const vw = video.videoWidth, vh = video.videoHeight;
@@ -155,7 +357,6 @@ function ekranaCevir(nokta) {
   const oy = (H - vh * olcek) / 2;
   return { x: nokta.x * vw * olcek + ox, y: nokta.y * vh * olcek + oy };
 }
-
 const mesafe = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 // ================== VURUŞ BÖLGELERİ ==================
@@ -168,14 +369,12 @@ function bolgeleriHesapla(lm) {
   const omuzL = P(11), omuzR = P(12);
   const omuz = Math.max(mesafe(omuzL, omuzR), 30);
 
-  // Kafa: kulakların ortası (yoksa burun), daire
   let kafaMerkez = gor(7) && gor(8)
     ? { x: (P(7).x + P(8).x) / 2, y: (P(7).y + P(8).y) / 2 }
     : P(0);
   const kafaR = Math.max(gor(7) && gor(8) ? mesafe(P(7), P(8)) * 0.8 : 0, omuz * 0.3, 15);
   kafaMerkez = { x: kafaMerkez.x, y: kafaMerkez.y - kafaR * 0.15 };
 
-  // Gövde: omuzlar + kalçalar dörtgeni (kalça görünmüyorsa aşağı doğru tahmin)
   let kalcaL = P(23), kalcaR = P(24);
   if (!gor(23) || !gor(24)) {
     kalcaL = { x: omuzL.x, y: omuzL.y + omuz * 1.4 };
@@ -186,11 +385,9 @@ function bolgeleriHesapla(lm) {
   const cy = govde.reduce((s, p) => s + p.y, 0) / 4;
   govde = govde.map((p) => ({ x: cx + (p.x - cx) * 1.15, y: cy + (p.y - cy) * 1.1 }));
 
-  // Kollar (gövde hasarı sayılır)
   const kollar = [];
   [[11, 13], [13, 15], [12, 14], [14, 16]].forEach(([a, b]) => { if (gor(a) && gor(b)) kollar.push([P(a), P(b)]); });
 
-  // Bacaklar
   const bacaklar = [];
   if (gor(23) && gor(24)) {
     [[23, 25], [25, 27], [24, 26], [26, 28]].forEach(([a, b]) => { if (gor(a) && gor(b)) bacaklar.push([P(a), P(b)]); });
@@ -207,14 +404,11 @@ function noktaCokgenIcinde(p, poly) {
   }
   return ic;
 }
-
 function dogruyaMesafe(p, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y;
   const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
-
-// Nişangah hangi bölgede? Öncelik: kafa > gövde > bacak
 function vurusKontrol(p, b) {
   if (mesafe(p, b.kafa) <= b.kafa.r) return "kafa";
   if (noktaCokgenIcinde(p, b.govde)) return "govde";
@@ -225,7 +419,7 @@ function vurusKontrol(p, b) {
 
 // ================== ATEŞ / ŞARJÖR ==================
 function atesEt() {
-  if (oyunBitti || sarjorDegisiyor || !landmarker) return;
+  if (!oyunAktif || sarjorDegisiyor || !landmarker) return;
   const simdi = performance.now();
   if (simdi - sonAtis < AYAR.atisAraligi) return;
   if (mermi <= 0) { sarjorDegistir(); return; }
@@ -243,13 +437,11 @@ function atesEt() {
     const bolge = vurusKontrol(merkez, bolgeleriHesapla(poz));
     if (bolge) hasarVer(bolge, merkez);
   }
-
   if (mermi === 0) setTimeout(sarjorDegistir, 300);
 }
 
 function hasarVer(bolge, nokta) {
   const hasar = AYAR.hasar[bolge];
-  can = Math.max(0, can - hasar);
   hasarYazilari.push({
     x: nokta.x + (Math.random() * 40 - 20), y: nokta.y - 30,
     metin: (bolge === "kafa" ? "KAFA! " : "") + "-" + hasar,
@@ -257,11 +449,35 @@ function hasarVer(bolge, nokta) {
     zaman: performance.now(),
   });
   vurusSesi(bolge === "kafa");
-  if (can <= 0) olum(bolge);
+
+  if (mod === "test") {
+    rakipCan = Math.max(0, rakipCan - hasar);
+    if (rakipCan <= 0) {
+      oyunAktif = false;
+      $("bittiBaslik").textContent = "🏆 İNDİRDİN!";
+      $("bittiDetay").textContent = bolge === "kafa" ? "Kafadan bitirdin 🎯" : "Test hedefi yere serildi.";
+      $("rovansBtn").style.display = "";
+      ekranGoster("bittiEkrani");
+    }
+    return;
+  }
+
+  // ONLINE: rakibin canını sunucuda atomik olarak düşür
+  runTransaction(ref(db, `rooms/${odaKodu}/oyuncular/${rakip}`), (o) => {
+    if (!o) return o;
+    o.can = Math.max(0, (o.can ?? AYAR.maxCan) - hasar);
+    o.sonVurus = { bolge, hasar, t: Date.now() };
+    return o;
+  }).then((sonuc) => {
+    if (sonuc.committed && sonuc.snapshot.val()?.can === 0) {
+      runTransaction(ref(db, `rooms/${odaKodu}/kazanan`), (k) => (k ? undefined : benim));
+      update(ref(db, `rooms/${odaKodu}`), { durum: "bitti" });
+    }
+  });
 }
 
 function sarjorDegistir() {
-  if (sarjorDegisiyor || mermi === AYAR.sarjor || oyunBitti) return;
+  if (sarjorDegisiyor || mermi === AYAR.sarjor || !oyunAktif) return;
   sarjorDegisiyor = true;
   $("reloadText").style.display = "block";
   sarjorSesi();
@@ -273,40 +489,31 @@ function sarjorDegistir() {
     sarjorSesi();
   }, AYAR.sarjorSuresi);
 }
-
+function mermiSifirla() {
+  mermi = AYAR.sarjor; sarjorDegisiyor = false;
+  $("reloadText").style.display = "none";
+  hasarYazilari = [];
+  mermiGuncelle();
+}
 function mermiGuncelle() {
   $("ammo").innerHTML = `${mermi}<small> / ${AYAR.sarjor}</small>`;
   $("ammo").style.color = mermi <= 2 ? "#ff5b5b" : "#fff";
 }
 
-function olum(bolge) {
-  oyunBitti = true;
-  $("olumDetay").textContent = bolge === "kafa" ? "Kafadan indirdin 🎯" : "Rakip yere serildi.";
-  $("olumEkrani").style.display = "flex";
-}
-
-$("tekrarBtn").onclick = () => {
-  can = AYAR.maxCan; mermi = AYAR.sarjor; oyunBitti = false; sarjorDegisiyor = false;
-  hasarYazilari = []; mermiGuncelle();
-  $("reloadText").style.display = "none";
-  $("olumEkrani").style.display = "none";
-};
-
 $("fireBtn").addEventListener("pointerdown", (e) => { e.preventDefault(); atesEt(); });
 $("reloadBtn").addEventListener("pointerdown", (e) => { e.preventDefault(); sarjorDegistir(); });
 $("debugBtn").addEventListener("pointerdown", (e) => { e.preventDefault(); debug = !debug; });
-// Bilgisayarda test için: Boşluk = ateş, R = şarjör, D = debug
 window.addEventListener("keydown", (e) => {
+  if (document.activeElement === $("kodInput")) return;
   if (e.code === "Space") atesEt();
   if (e.key === "r" || e.key === "R") sarjorDegistir();
   if (e.key === "d" || e.key === "D") debug = !debug;
 });
 
-// ================== SESLER (dosya gerekmez) ==================
+// ================== SESLER ==================
 let ses = null;
-function sesHazirla() { try { ses = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
-
-function gurultu(sure, frekans, ses_seviyesi) {
+function sesHazirla() { try { ses = ses || new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
+function gurultu(sure, frekans, seviye) {
   if (!ses) return;
   const n = Math.floor(ses.sampleRate * sure);
   const buf = ses.createBuffer(1, n, ses.sampleRate);
@@ -314,7 +521,7 @@ function gurultu(sure, frekans, ses_seviyesi) {
   for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
   const src = ses.createBufferSource(); src.buffer = buf;
   const filtre = ses.createBiquadFilter(); filtre.type = "lowpass"; filtre.frequency.value = frekans;
-  const g = ses.createGain(); g.gain.value = ses_seviyesi;
+  const g = ses.createGain(); g.gain.value = seviye;
   src.connect(filtre).connect(g).connect(ses.destination);
   src.start();
 }
@@ -339,12 +546,12 @@ function canvasBoyutla() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 }
+const canRengi = (oran) => (oran > 0.5 ? "#3ddc5a" : oran > 0.25 ? "#ffc400" : "#ff3b3b");
 
 function dongu() {
   canvasBoyutla();
   const simdi = performance.now();
 
-  // Her yeni video karesinde modeli çalıştır
   if (video.readyState >= 2 && video.currentTime !== sonVideoZamani) {
     sonVideoZamani = video.currentTime;
     const sonuc = landmarker.detectForVideo(video, simdi);
@@ -353,23 +560,30 @@ function dongu() {
       sonPozZamani = simdi;
     }
   }
-  if (simdi - sonPozZamani > 400) poz = null; // kişi kadrajdan çıktı
+  if (simdi - sonPozZamani > 400) poz = null;
 
   ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
 
   let hedefte = false;
+  const rakipEtiket = mod === "online" ? `Rakip: ${rakipCan}` : `Hedef: ${rakipCan}`;
   if (poz) {
     const b = bolgeleriHesapla(poz);
-    const merkez = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-    const bolge = vurusKontrol(merkez, b);
+    const bolge = vurusKontrol({ x: window.innerWidth / 2, y: window.innerHeight / 2 }, b);
     hedefte = !!bolge;
     if (debug) bolgeleriCiz(b);
     canBariCiz(b);
-    durum(bolge ? "Nişan: " + bolge.toUpperCase() : "Hedef görüldü");
-  } else if (landmarker) {
-    durum("Hedef aranıyor...");
+    durum(bolge ? "Nişan: " + bolge.toUpperCase() : rakipEtiket);
+  } else {
+    durum("Hedef aranıyor... · " + rakipEtiket);
   }
   $("crosshair").classList.toggle("hedefte", hedefte);
+
+  // Benim can barım
+  const oran = benimCan / AYAR.maxCan;
+  $("benimCanDolu").style.width = oran * 100 + "%";
+  $("benimCanDolu").style.background = canRengi(oran);
+  $("benimCanYazi").textContent = benimCan;
+  $("benimCan").style.display = mod === "online" ? "" : "none";
 
   hasarYazilariCiz(simdi);
   requestAnimationFrame(dongu);
@@ -380,30 +594,28 @@ function canBariCiz(b) {
   const yuk = 14;
   const x = b.kafa.x - gen / 2;
   const y = b.kafa.y - b.kafa.r - 32;
-  const oran = can / AYAR.maxCan;
+  const oran = rakipCan / AYAR.maxCan;
 
   ctx.fillStyle = "rgba(0,0,0,.6)";
   ctx.beginPath(); ctx.roundRect(x - 3, y - 3, gen + 6, yuk + 6, 6); ctx.fill();
-  ctx.fillStyle = oran > 0.5 ? "#3ddc5a" : oran > 0.25 ? "#ffc400" : "#ff3b3b";
+  ctx.fillStyle = canRengi(oran);
   ctx.beginPath(); ctx.roundRect(x, y, gen * oran, yuk, 4); ctx.fill();
 
   ctx.font = "bold 13px system-ui";
   ctx.textAlign = "center";
   ctx.fillStyle = "#fff";
   ctx.strokeStyle = "#000"; ctx.lineWidth = 3;
-  ctx.strokeText(can + " / " + AYAR.maxCan, b.kafa.x, y - 6);
-  ctx.fillText(can + " / " + AYAR.maxCan, b.kafa.x, y - 6);
+  const metin = rakipCan + " / " + AYAR.maxCan;
+  ctx.strokeText(metin, b.kafa.x, y - 6);
+  ctx.fillText(metin, b.kafa.x, y - 6);
 }
 
 function bolgeleriCiz(b) {
   ctx.lineWidth = 2;
-  // kafa
   ctx.strokeStyle = "#ffd400"; ctx.fillStyle = "rgba(255,212,0,.15)";
   ctx.beginPath(); ctx.arc(b.kafa.x, b.kafa.y, b.kafa.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  // gövde
   ctx.strokeStyle = "#ff3b3b"; ctx.fillStyle = "rgba(255,59,59,.15)";
   ctx.beginPath(); b.govde.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.fill(); ctx.stroke();
-  // kollar ve bacaklar
   ctx.lineCap = "round";
   ctx.strokeStyle = "rgba(255,59,59,.4)"; ctx.lineWidth = b.kolR * 2;
   b.kollar.forEach(([a, c]) => { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke(); });
